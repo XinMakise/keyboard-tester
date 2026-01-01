@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRT Keyboard Tester - Pro Tools</title>
+    <style>
+        :root {
+            --primary: #00ff33;
+            --active: #ccffcc;
+            --dim: #004411;
+            --border: #006622;
+            --bg-color: #050505;
+            --panel-bg: rgba(0, 15, 0, 0.95);
+            --heat-low: #00ff33;
+            --heat-med: #ffff00;
+            --heat-high: #ff0000;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            user-select: none;
+        }
+        
+        .crt-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+        }
+        
+        /* --- UI 控件样式 --- */
+        .crt-panel {
+            font-family: 'Courier New', monospace;
+            color: var(--primary);
+            font-weight: bold;
+            text-shadow: 0 0 5px var(--primary);
+            border: 2px solid var(--border);
+            background: var(--panel-bg);
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+            transition: all 0.2s ease;
+        }
+
+        .crt-btn {
+            padding: 10px 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-transform: uppercase;
+            font-size: 14px;
+        }
+        
+        .crt-btn:hover {
+            background: rgba(40, 60, 40, 0.9);
+            border-color: var(--primary);
+            box-shadow: 0 0 15px var(--primary);
+            color: #fff;
+        }
+
+        .crt-btn-small {
+            font-size: 12px;
+            padding: 4px 8px;
+            border: 1px solid var(--border);
+            cursor: pointer;
+            text-align: center;
+            margin-bottom: 10px;
+            opacity: 0.8;
+            user-select: none;
+        }
+        .crt-btn-small:hover {
+            opacity: 1;
+            background: rgba(40, 60, 40, 0.9);
+            border-color: var(--primary);
+        }
+
+        .top-bar {
+            position: absolute;
+            top: 20px;
+            left: 30px;
+            right: 30px;
+            display: flex;
+            justify-content: space-between;
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        .bar-group {
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+
+        /* 工具面板样式增强 */
+        .diagnostics-panel {
+            position: absolute;
+            top: 80px;
+            right: 30px;
+            bottom: 30px;
+            width: 260px;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            z-index: 90;
+            transition: transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1), opacity 0.3s ease;
+        }
+        
+        .diagnostics-panel.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(60px);
+        }
+
+        .nkro-stats {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+            text-align: center;
+        }
+
+        .stat-box {
+            flex: 1;
+        }
+        .stat-val {
+            font-size: 24px;
+            color: #fff;
+        }
+        .stat-label {
+            font-size: 10px;
+            opacity: 0.7;
+        }
+
+        .tools-section {
+            margin-bottom: 15px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px;
+        }
+
+        .tool-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+
+        .log-header {
+            font-size: 12px; 
+            opacity: 0.7; 
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 4px;
+        }
+
+        .log-container {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            font-size: 13px;
+            gap: 4px;
+            scrollbar-width: none; 
+            -ms-overflow-style: none;
+        }
+        .log-container::-webkit-scrollbar { display: none; }
+
+        .log-entry {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 6px;
+            border-left: 2px solid transparent;
+        }
+        
+        .log-entry.down { 
+            background: rgba(0, 255, 51, 0.15); 
+            border-left-color: var(--primary);
+            color: #fff;
+            text-shadow: none;
+        }
+        .log-entry.up { 
+            opacity: 0.6; 
+            border-left-color: transparent;
+        }
+
+        .log-key { font-weight: bold; }
+        .log-time { font-size: 10px; opacity: 0.5; font-family: sans-serif; }
+
+        .switch-label input[type="checkbox"] { display: none; }
+        .indicator {
+            width: 10px; height: 10px;
+            border: 2px solid var(--primary);
+            box-shadow: 0 0 5px var(--primary);
+            display: inline-block;
+        }
+        .switch-label input[type="checkbox"]:checked + .indicator {
+            background: var(--primary);
+            box-shadow: 0 0 10px var(--primary), inset 0 0 5px #fff;
+        }
+    </style>
+</head>
+<body>
+
+<div class="crt-container">
+    <canvas id="crtCanvas"></canvas>
+</div>
+
+<div class="top-bar">
+    <div class="bar-group">
+        <label class="crt-panel crt-btn switch-label">
+            <span class="mode-text">MODE: STREAM</span>
+            <input type="checkbox" id="modeSwitch">
+            <span class="indicator"></span>
+        </label>
+        
+        <!-- 音效按钮 -->
+        <div class="crt-panel crt-btn" id="soundBtn">SOUND: OFF</div>
+    </div>
+    
+    <div class="bar-group">
+        <div class="crt-panel crt-btn" id="colorBtn">THEME: GREEN</div>
+        
+        <label class="crt-panel crt-btn switch-label">
+            <span>TOOLS</span>
+            <input type="checkbox" id="toolsSwitch">
+            <span class="indicator"></span>
+        </label>
+    </div>
+</div>
+
+<div class="crt-panel diagnostics-panel hidden" id="diagPanel">
+    
+    <!-- NKRO 统计区域 -->
+    <div class="nkro-stats">
+        <div class="stat-box">
+            <div class="stat-val" id="statCurrent">0</div>
+            <div class="stat-label">CURRENT</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-val" id="statMax">0</div>
+            <div class="stat-label">MAX NKRO</div>
+        </div>
+    </div>
+
+    <!-- 工具开关区域 -->
+    <div class="tools-section">
+        <div class="tool-row">
+            <span>HEATMAP MODE</span>
+            <label class="switch-label">
+                <input type="checkbox" id="heatmapSwitch">
+                <span class="indicator"></span>
+            </label>
+        </div>
+        <div class="crt-btn-small" id="resetHeatmapBtn" style="margin-top: 5px; width: 100%; box-sizing: border-box;">
+            RESET HEATMAP
+        </div>
+    </div>
+
+    <div class="crt-btn-small" id="clearLogBtn">
+        [ CLEAR LOG ]
+    </div>
+    
+    <div class="log-header">
+        <span>EVENT</span>
+        <span>KEY</span>
+    </div>
+    <div class="log-container" id="eventLog">
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('crtCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // --- 高级音效引擎 (Advanced Procedural Audio) ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new AudioContext();
+    
+    // 生成白噪声 Buffer (用于模拟物理撞击材质)
+    let noiseBuffer;
+    function initNoiseBuffer() {
+        const bufferSize = audioCtx.sampleRate * 1.0; // 1秒缓冲
+        noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+    }
+    initNoiseBuffer();
+
+    const SOUND_MODES = ['OFF', 'CLICKY'];
+    let soundModeIndex = 0;
+
+    function createNoiseSource(duration, filterType, filterFreq, gainVal, decayTime) {
+        // 噪声源
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        
+        // 滤波器 (模拟不同材质: 塑料、金属)
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = filterType;
+        filter.frequency.setValueAtTime(filterFreq, audioCtx.currentTime);
+
+        // 包络 (模拟敲击力度)
+        const envelope = audioCtx.createGain();
+        envelope.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        // 使用指数衰减模拟真实的物理振动停止
+        envelope.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + decayTime);
+
+        noise.connect(filter);
+        filter.connect(envelope);
+        envelope.connect(audioCtx.destination);
+        
+        noise.start();
+        noise.stop(audioCtx.currentTime + decayTime + 0.05);
+    }
+
+    function playKeySound(type) {
+        if (soundModeIndex === 0) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const mode = SOUND_MODES[soundModeIndex];
+
+        // 随机化一点点音调，避免每次按键听起来像机器
+        const detune = (Math.random() - 0.5) * 100; 
+
+        if (mode === 'CLICKY') {
+            // 优化后的青轴模拟:
+            // 移除了 Oscillator (正弦波)，只用噪声模拟物理撞击，消除“电报音”
+            
+            // 1. High Click (清脆的段落感)
+            // 使用 Bandpass 集中在 3000Hz 左右，这是清脆声音的主要频率
+            // Decay 时间非常短 (0.02s)，模拟那一瞬间的断裂声
+            createNoiseSource(0.03, 'bandpass', 3000 + detune, 0.5, 0.02);
+            
+            // 2. Body Thud (触底声)
+            // 使用 Lowpass 在 400Hz 左右，提供声音的“肉感”和厚度
+            // Decay 稍长 (0.06s)，模拟键帽撞击底壳
+            createNoiseSource(0.07, 'lowpass', 400 + detune, 0.4, 0.06);
+        }
+    }
+
+    // --- 主题配置 ---
+    const THEMES = [
+        { name: 'GREEN', primary: '#00ff33', active: '#ccffcc', dim: '#004411', border: '#006622' },
+        { name: 'AMBER', primary: '#ffb000', active: '#ffeebb', dim: '#442200', border: '#664400' },
+        { name: 'CYAN',  primary: '#00eaff', active: '#e0ffff', dim: '#003344', border: '#005577' },
+        { name: 'RED',   primary: '#ff3333', active: '#ffcccc', dim: '#440000', border: '#660000' },
+        { name: 'WHITE', primary: '#eeeeee', active: '#ffffff', dim: '#333333', border: '#666666' }
+    ];
+    let currentThemeIndex = 0;
+
+    let CONFIG = {
+        primaryColor: THEMES[0].primary, 
+        activeColor: THEMES[0].active, 
+        dimColor: THEMES[0].dim,    
+        borderColor: THEMES[0].border, 
+        gridColor: '#001500',   
+        decayRate: 0.15,
+        gapSize: 6,             
+        padding: 40             
+    };
+
+    let keys = [];
+    let pressedKeys = new Map(); // 用于逻辑判断
+    let displayBuffer = "READY";
+    let cursorVisible = true;
+    let lastCursorToggle = 0;
+    
+    let isSingleMode = false;
+    let isToolsOpen = false;
+    let isHeatmapMode = false;
+
+    // NKRO Stats
+    let maxKeysPressed = 0;
+
+    const LAYOUT_DATA = [
+        { row: 0, items: [
+            { l: 'ESC', c: 'Escape', u: 1 },
+            { l: 'F1', c: 'F1', u: 1, x: 1 },
+            { l: 'F2', c: 'F2', u: 1 }, { l: 'F3', c: 'F3', u: 1 }, { l: 'F4', c: 'F4', u: 1 },
+            { l: 'F5', c: 'F5', u: 1, x: 0.5 },
+            { l: 'F6', c: 'F6', u: 1 }, { l: 'F7', c: 'F7', u: 1 }, { l: 'F8', c: 'F8', u: 1 },
+            { l: 'F9', c: 'F9', u: 1, x: 0.5 },
+            { l: 'F10', c: 'F10', u: 1 }, { l: 'F11', c: 'F11', u: 1 }, { l: 'F12', c: 'F12', u: 1 },
+            { l: 'PRTSC', c: 'PrintScreen', u: 1, x: 0.25 },
+            { l: 'SCRLK', c: 'ScrollLock', u: 1 }, 
+            { l: 'PAUSE', c: 'Pause', u: 1 }
+        ]},
+        { row: 1, items: [
+            { l: '`', c: 'Backquote', u: 1 }, 
+            { l: '1', c: 'Digit1', u: 1 }, { l: '2', c: 'Digit2', u: 1 }, { l: '3', c: 'Digit3', u: 1 }, { l: '4', c: 'Digit4', u: 1 },
+            { l: '5', c: 'Digit5', u: 1 }, { l: '6', c: 'Digit6', u: 1 }, { l: '7', c: 'Digit7', u: 1 }, { l: '8', c: 'Digit8', u: 1 },
+            { l: '9', c: 'Digit9', u: 1 }, { l: '0', c: 'Digit0', u: 1 }, { l: '-', c: 'Minus', u: 1 }, { l: '=', c: 'Equal', u: 1 },
+            { l: 'BKSP', c: 'Backspace', u: 2 },
+            { l: 'INS', c: 'Insert', u: 1, x: 0.25 }, { l: 'HOME', c: 'Home', u: 1 }, { l: 'PGUP', c: 'PageUp', u: 1 },
+            { l: 'NUM', c: 'NumLock', u: 1, x: 0.25 }, { l: '/', c: 'NumpadDivide', u: 1 }, { l: '*', c: 'NumpadMultiply', u: 1 }, { l: '-', c: 'NumpadSubtract', u: 1 }
+        ]},
+        { row: 2, items: [
+            { l: 'TAB', c: 'Tab', u: 1.5 },
+            { l: 'Q', c: 'KeyQ', u: 1 }, { l: 'W', c: 'KeyW', u: 1 }, { l: 'E', c: 'KeyE', u: 1 }, { l: 'R', c: 'KeyR', u: 1 },
+            { l: 'T', c: 'KeyT', u: 1 }, { l: 'Y', c: 'KeyY', u: 1 }, { l: 'U', c: 'KeyU', u: 1 }, { l: 'I', c: 'KeyI', u: 1 },
+            { l: 'O', c: 'KeyO', u: 1 }, { l: 'P', c: 'KeyP', u: 1 }, { l: '[', c: 'BracketLeft', u: 1 }, { l: ']', c: 'BracketRight', u: 1 },
+            { l: '\\', c: 'Backslash', u: 1.5 },
+            { l: 'DEL', c: 'Delete', u: 1, x: 0.25 }, { l: 'END', c: 'End', u: 1 }, { l: 'PGDN', c: 'PageDown', u: 1 },
+            { l: '7', c: 'Numpad7', u: 1, x: 0.25 }, { l: '8', c: 'Numpad8', u: 1 }, { l: '9', c: 'Numpad9', u: 1 }, 
+            { l: '+', c: 'NumpadAdd', u: 1, h: 2 } 
+        ]},
+        { row: 3, items: [
+            { l: 'CAPS', c: 'CapsLock', u: 1.75 },
+            { l: 'A', c: 'KeyA', u: 1 }, { l: 'S', c: 'KeyS', u: 1 }, { l: 'D', c: 'KeyD', u: 1 }, { l: 'F', c: 'KeyF', u: 1 },
+            { l: 'G', c: 'KeyG', u: 1 }, { l: 'H', c: 'KeyH', u: 1 }, { l: 'J', c: 'KeyJ', u: 1 }, { l: 'K', c: 'KeyK', u: 1 },
+            { l: 'L', c: 'KeyL', u: 1 }, { l: ';', c: 'Semicolon', u: 1 }, { l: "'", c: 'Quote', u: 1 },
+            { l: 'ENTER', c: 'Enter', u: 2.25 },
+            { l: '', c: 'dummy', u: 3, x: 0.25, invisible: true }, 
+            { l: '4', c: 'Numpad4', u: 1, x: 0.25 }, { l: '5', c: 'Numpad5', u: 1 }, { l: '6', c: 'Numpad6', u: 1 }
+        ]},
+        { row: 4, items: [
+            { l: 'SHIFT', c: 'ShiftLeft', u: 2.25 },
+            { l: 'Z', c: 'KeyZ', u: 1 }, { l: 'X', c: 'KeyX', u: 1 }, { l: 'C', c: 'KeyC', u: 1 }, { l: 'V', c: 'KeyV', u: 1 },
+            { l: 'B', c: 'KeyB', u: 1 }, { l: 'N', c: 'KeyN', u: 1 }, { l: 'M', c: 'KeyM', u: 1 }, 
+            { l: ',', c: 'Comma', u: 1 }, { l: '.', c: 'Period', u: 1 }, { l: '/', c: 'Slash', u: 1 },
+            { l: 'SHIFT', c: 'ShiftRight', u: 2.75 },
+            { l: '↑', c: 'ArrowUp', u: 1, x: 1.25 }, 
+            { l: '', c: 'dummy2', u: 1, invisible: true }, 
+            { l: '1', c: 'Numpad1', u: 1, x: 0.25 }, { l: '2', c: 'Numpad2', u: 1 }, { l: '3', c: 'Numpad3', u: 1 },
+            { l: 'ENT', c: 'NumpadEnter', u: 1, h: 2 }
+        ]},
+        { row: 5, items: [
+            { l: 'CTRL', c: 'ControlLeft', u: 1.25 },
+            { l: 'WIN', c: 'MetaLeft', u: 1.25 },
+            { l: 'ALT', c: 'AltLeft', u: 1.25 },
+            { l: 'SPACE', c: 'Space', u: 6.25 },
+            { l: 'ALT', c: 'AltRight', u: 1.25 },
+            { l: 'WIN', c: 'MetaRight', u: 1.25 }, 
+            { l: 'MENU', c: 'ContextMenu', u: 1.25 }, 
+            { l: 'CTRL', c: 'ControlRight', u: 1.25 },
+            { l: '←', c: 'ArrowLeft', u: 1, x: 0.25 }, { l: '↓', c: 'ArrowDown', u: 1 }, { l: '→', c: 'ArrowRight', u: 1 },
+            { l: '0', c: 'Numpad0', u: 2, x: 0.25 }, { l: '.', c: 'NumpadDecimal', u: 1 }
+        ]}
+    ];
+
+    // --- 颜色插值辅助函数 ---
+    function interpolateColor(color1, color2, factor) {
+        if (arguments.length < 3) return color1;
+        let result = color1.slice();
+        for (let i = 0; i < 3; i++) {
+            result[i] = Math.round(result[i] + factor * (color2[i] - color1[i]));
+        }
+        return `rgb(${result[0]}, ${result[1]}, ${result[2]})`;
+    }
+
+    function hexToRgb(hex) {
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+        return result ? [
+            parseInt(result[1], 16),
+            parseInt(result[2], 16),
+            parseInt(result[3], 16)
+        ] : null;
+    }
+
+    class Key {
+        constructor(def, x, y, unitSize) {
+            this.def = def;
+            this.x = x;
+            this.y = y;
+            this.w = (def.u * unitSize) + (Math.max(0, def.u - 1) * CONFIG.gapSize);
+            const hUnits = def.h || 1;
+            this.h = (hUnits * unitSize) + (Math.max(0, hUnits - 1) * CONFIG.gapSize);
+            this.activeLevel = 0;
+            this.isPressed = false;
+            this.pressCount = 0; // 热力图计数
+        }
+
+        update() {
+            if (this.isPressed) {
+                this.activeLevel = 1;
+            } else {
+                this.activeLevel *= (1 - CONFIG.decayRate);
+            }
+            if (this.activeLevel < 0.01) this.activeLevel = 0;
+        }
+
+        draw(ctx) {
+            if (this.def.invisible) return;
+            
+            ctx.save();
+            
+            // 确定填充颜色
+            let fillColor;
+            let fillAlpha;
+
+            if (isHeatmapMode && this.pressCount > 0) {
+                // 热力图模式：根据点击次数计算颜色
+                // 0-10次: Primary -> Yellow
+                // 10-50次: Yellow -> Red
+                const c1 = hexToRgb(CONFIG.primaryColor);
+                const c2 = hexToRgb("#ffff00"); // Yellow
+                const c3 = hexToRgb("#ff0000"); // Red
+                
+                let r, g, b;
+                if (this.pressCount <= 10) {
+                    const factor = this.pressCount / 10;
+                    const rgb = interpolateColor(c1, c2, factor); // 这里返回的是字符串，稍微hack一下
+                    // 重新计算RGB数组用于绘制
+                    fillColor = rgb; 
+                } else {
+                    const factor = Math.min((this.pressCount - 10) / 40, 1);
+                    fillColor = interpolateColor(hexToRgb("#ffff00"), c3, factor);
+                }
+                
+                // 热力图模式下，即使没按下也有颜色，按下更亮
+                fillAlpha = this.isPressed ? 0.9 : 0.6;
+            } else {
+                // 普通模式
+                fillColor = this.isPressed ? CONFIG.activeColor : CONFIG.primaryColor;
+                fillAlpha = this.isPressed ? 0.9 : (this.activeLevel > 0.05 ? 0.5 * this.activeLevel : 0.2);
+                if (!this.isPressed && this.activeLevel <= 0.05) fillColor = CONFIG.dimColor;
+            }
+
+            ctx.fillStyle = fillColor;
+            ctx.globalAlpha = fillAlpha;
+            ctx.fillRect(this.x, this.y, this.w, this.h);
+
+            // 发光效果
+            if (this.isPressed || (isHeatmapMode && this.pressCount > 5)) {
+                ctx.shadowBlur = this.isPressed ? 30 : 15;
+                ctx.shadowColor = fillColor;
+            } else if (this.activeLevel > 0.05) {
+                ctx.shadowBlur = 15 * this.activeLevel;
+                ctx.shadowColor = CONFIG.primaryColor;
+            } else {
+                ctx.shadowBlur = 0;
+            }
+            
+            // 边框
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = this.isPressed ? '#fff' : CONFIG.borderColor;
+            ctx.globalAlpha = 1;
+            ctx.strokeRect(this.x, this.y, this.w, this.h);
+
+            // 字体颜色
+            ctx.fillStyle = this.isPressed ? '#000' : CONFIG.primaryColor;
+            // 热力图模式下，如果底色很亮，字体变黑
+            if (isHeatmapMode && this.pressCount > 20 && !this.isPressed) ctx.fillStyle = '#000';
+
+            
+            // --- 字体统一优化 ---
+            let label = this.def.l;
+            let fontSize = 10; 
+            
+            if (label.length === 1) {
+                fontSize = 14; 
+            }
+            
+            ctx.font = `bold ${fontSize}px "Segoe UI", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // 字体阴影
+            if(!this.isPressed && this.activeLevel > 0 && !isHeatmapMode) {
+                ctx.shadowBlur = 5 * this.activeLevel;
+                ctx.shadowColor = CONFIG.primaryColor;
+            } else {
+                ctx.shadowBlur = 0;
+            }
+
+            ctx.fillText(label, this.x + this.w / 2, this.y + this.h / 2);
+            ctx.restore();
+        }
+    }
+
+    function drawDisplay() {
+        const panelWidth = isToolsOpen ? 280 : 0;
+        const effectiveWidth = canvas.width - panelWidth;
+        const centerX = effectiveWidth / 2;
+        const centerY = canvas.height * 0.35; 
+
+        ctx.save();
+
+        let fontSize = isSingleMode ? (canvas.height * 0.25) : 120; 
+        
+        ctx.font = `bold ${fontSize}px "Courier New", monospace`; 
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "center";
+
+        const jitterX = (Math.random() - 0.5) * 2.0; 
+
+        ctx.globalCompositeOperation = "screen";
+        ctx.fillStyle = "rgba(255, 0, 0, 0.6)";
+        ctx.fillText(displayBuffer, centerX + jitterX - 3, centerY);
+
+        ctx.fillStyle = "rgba(0, 0, 255, 0.6)";
+        ctx.fillText(displayBuffer, centerX + jitterX + 3, centerY);
+
+        ctx.globalAlpha = 1.0;
+        ctx.fillStyle = CONFIG.primaryColor;
+        ctx.shadowBlur = 30; 
+        ctx.shadowColor = CONFIG.primaryColor;
+        ctx.fillText(displayBuffer, centerX + jitterX, centerY);
+
+        if (cursorVisible && !isSingleMode) {
+            const textWidth = ctx.measureText(displayBuffer).width;
+            ctx.fillStyle = CONFIG.primaryColor;
+            ctx.fillRect(centerX + textWidth/2 + 10, centerY - fontSize/2 + 10, 20, fontSize - 20);
+        }
+
+        ctx.restore();
+    }
+
+    function initLayout() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const panelReservedWidth = isToolsOpen ? 280 : 0;
+        const availableW = canvas.width - CONFIG.padding * 2 - panelReservedWidth;
+        const availableH = canvas.height - CONFIG.padding * 2;
+
+        const totalUnitsX = 23; 
+        const unitSize = Math.min(
+            Math.floor((availableW - (totalUnitsX * CONFIG.gapSize)) / totalUnitsX),
+            Math.floor(availableH / 15)
+        );
+        
+        const totalRows = 6.5; 
+        const totalH = totalRows * (unitSize + CONFIG.gapSize);
+        
+        let startY = canvas.height - totalH - 50;
+        const contentW = totalUnitsX * unitSize + (totalUnitsX-1) * CONFIG.gapSize;
+        const startX = (availableW - contentW) / 2 + CONFIG.padding;
+
+        keys = [];
+
+        LAYOUT_DATA.forEach(rowConfig => {
+            let currentX = startX;
+            let rowY = startY + rowConfig.row * (unitSize + CONFIG.gapSize);
+            if (rowConfig.row > 0) rowY += unitSize * 0.5; 
+
+            rowConfig.items.forEach(k => {
+                if (k.x) currentX += k.x * (unitSize + CONFIG.gapSize);
+                keys.push(new Key(k, currentX, rowY, unitSize));
+                currentX += (k.u * unitSize) + (Math.max(0, k.u - 1) * CONFIG.gapSize) + CONFIG.gapSize;
+            });
+        });
+    }
+
+    function drawGrid() {
+        ctx.save();
+        ctx.strokeStyle = CONFIG.gridColor;
+        ctx.lineWidth = 1;
+        const step = 50;
+        ctx.beginPath();
+        for (let x = 0; x < canvas.width; x += step) {
+            ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height);
+        }
+        for (let y = 0; y < canvas.height; y += step) {
+            ctx.moveTo(0, y); ctx.lineTo(canvas.width, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawScanlines() {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.15)"; 
+        for (let y = 0; y < canvas.height; y += 4) {
+            ctx.fillRect(0, y, canvas.width, 2);
+        }
+    }
+
+    function loop() {
+        ctx.fillStyle = 'var(--bg-color)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        drawGrid();
+        drawDisplay();
+
+        keys.forEach(k => {
+            k.isPressed = pressedKeys.has(k.def.c);
+            k.update();
+            k.draw(ctx);
+        });
+
+        drawScanlines();
+
+        const now = Date.now();
+        if (now - lastCursorToggle > 500) {
+            cursorVisible = !cursorVisible;
+            lastCursorToggle = now;
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    function updateNKRO() {
+        const current = pressedKeys.size;
+        document.getElementById('statCurrent').textContent = current;
+        if (current > maxKeysPressed) {
+            maxKeysPressed = current;
+            document.getElementById('statMax').textContent = maxKeysPressed;
+        }
+    }
+
+    function logEvent(type, keyName) {
+        if (!isToolsOpen) return;
+        
+        const logContainer = document.getElementById('eventLog');
+        const entry = document.createElement('div');
+        entry.className = `log-entry ${type.toLowerCase()}`;
+        
+        const typeStr = type === 'DOWN' ? '▼ DOWN' : '▲ UP';
+        const timeStr = new Date().toLocaleTimeString('en-GB', { hour12: false, hour: "numeric", minute: "numeric", second: "numeric" }) + "." + String(Date.now() % 1000).padStart(3, '0');
+        
+        entry.innerHTML = `
+            <div>
+                <span style="font-weight:bold; width: 60px; display:inline-block;">${typeStr}</span>
+                <span class="log-key">${keyName}</span>
+            </div>
+            <span class="log-time">${timeStr}</span>
+        `;
+        logContainer.appendChild(entry);
+        logContainer.scrollTop = logContainer.scrollHeight;
+    }
+
+    function setTheme(index) {
+        currentThemeIndex = index;
+        const theme = THEMES[currentThemeIndex];
+        CONFIG.primaryColor = theme.primary;
+        CONFIG.activeColor = theme.active;
+        CONFIG.dimColor = theme.dim;
+        CONFIG.borderColor = theme.border;
+        const root = document.documentElement;
+        root.style.setProperty('--primary', theme.primary);
+        root.style.setProperty('--active', theme.active);
+        root.style.setProperty('--dim', theme.dim);
+        root.style.setProperty('--border', theme.border);
+        document.getElementById('colorBtn').textContent = `THEME: ${theme.name}`;
+    }
+
+    document.getElementById('colorBtn').addEventListener('click', () => {
+        setTheme((currentThemeIndex + 1) % THEMES.length);
+    });
+
+    const toolsSwitch = document.getElementById('toolsSwitch');
+    const diagPanel = document.getElementById('diagPanel');
+    toolsSwitch.addEventListener('change', (e) => {
+        isToolsOpen = e.target.checked;
+        if (isToolsOpen) diagPanel.classList.remove('hidden');
+        else diagPanel.classList.add('hidden');
+        initLayout();
+    });
+
+    // 声音切换逻辑
+    document.getElementById('soundBtn').addEventListener('click', () => {
+        soundModeIndex = (soundModeIndex + 1) % SOUND_MODES.length;
+        document.getElementById('soundBtn').textContent = `SOUND: ${SOUND_MODES[soundModeIndex]}`;
+        // Resume context on user interaction
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    });
+
+    // 热力图切换
+    document.getElementById('heatmapSwitch').addEventListener('change', (e) => {
+        isHeatmapMode = e.target.checked;
+    });
+
+    // 重置热力图
+    document.getElementById('resetHeatmapBtn').addEventListener('click', () => {
+        keys.forEach(k => k.pressCount = 0);
+    });
+
+    const modeSwitch = document.getElementById('modeSwitch');
+    const modeText = document.querySelector('.mode-text');
+    modeSwitch.addEventListener('change', (e) => {
+        isSingleMode = e.target.checked;
+        modeText.textContent = isSingleMode ? "MODE: SINGLE" : "MODE: STREAM";
+        displayBuffer = isSingleMode ? "READY" : "WAITING...";
+    });
+
+    // 清除日志功能
+    document.getElementById('clearLogBtn').addEventListener('click', () => {
+        const logContainer = document.getElementById('eventLog');
+        logContainer.innerHTML = '';
+        const initEntry = document.createElement('div');
+        initEntry.style.textAlign = 'center';
+        initEntry.style.opacity = '0.5';
+        initEntry.style.fontSize = '12px';
+        initEntry.style.padding = '10px';
+        initEntry.textContent = 'LOG CLEARED';
+        logContainer.appendChild(initEntry);
+    });
+
+    window.addEventListener('resize', initLayout);
+    window.addEventListener('blur', () => { pressedKeys.clear(); updateNKRO(); });
+
+    window.addEventListener('keydown', (e) => {
+        e.preventDefault();
+        
+        if (!e.repeat) {
+            logEvent('DOWN', e.code);
+            playKeySound('DOWN');
+            
+            // 更新按键对象状态和热力图计数
+            const keyObj = keys.find(k => k.def.c === e.code);
+            if (keyObj) {
+                keyObj.pressCount++;
+            }
+        }
+
+        pressedKeys.set(e.code, true);
+        updateNKRO();
+        
+        let label = e.code.replace('Key', '').replace('Digit', '');
+        let displayLabel = label;
+
+        if (e.code === 'Space') displayLabel = ' ';
+        else if (e.code === 'Enter') displayLabel = 'ENTER';
+        else if (e.code === 'Backspace') displayLabel = 'BACK';
+        else if (e.code === 'Escape') displayLabel = 'ESC';
+        else if (e.code === 'Tab') displayLabel = 'TAB';
+        else if (e.code === 'CapsLock') displayLabel = 'CAPS';
+        else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') displayLabel = 'SHIFT';
+        else if (e.code === 'ControlLeft' || e.code === 'ControlRight') displayLabel = 'CTRL';
+        else if (e.code === 'AltLeft' || e.code === 'AltRight') displayLabel = 'ALT';
+        else if (e.code === 'MetaLeft' || e.code === 'MetaRight') displayLabel = 'WIN';
+        else if (label.length > 1) displayLabel = `${label.toUpperCase()}`; 
+
+        if (isSingleMode) {
+            if (e.code === 'Space') displayBuffer = '[SPACE]';
+            else displayBuffer = displayLabel;
+        } 
+        else {
+            if (displayBuffer === "WAITING..." || displayBuffer === "READY") displayBuffer = "";
+            if (e.code === 'Backspace') {
+                 if(displayBuffer.length > 0) displayBuffer = displayBuffer.slice(0, -1);
+            }
+            else if (e.code === 'Enter') { }
+            else {
+                let streamLabel = displayLabel;
+                if (streamLabel.length > 1 && streamLabel !== ' ') streamLabel = `[${streamLabel}]`;
+                if (displayBuffer.length < 25) displayBuffer += streamLabel;
+                else displayBuffer = displayBuffer.substring(1) + streamLabel;
+            }
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        logEvent('UP', e.code);
+        pressedKeys.delete(e.code);
+        updateNKRO();
+    });
+
+    initLayout();
+    setTheme(0); 
+    loop();
+
+</script>
+</body>
+</html>
